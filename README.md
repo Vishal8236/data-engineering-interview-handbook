@@ -1,0 +1,52 @@
+# Data Engineering Interview Handbook
+
+Plain-English notes for Data Engineer interviews: SQL, Spark, data modelling, streaming, lakehouse, system design, DSA and behavioral rounds.
+
+Every page is written so that **someone seeing the topic for the first time** can follow it. Each one starts with a one-line idea, works through a tiny example you can trace by hand, and ends with interview questions and a short "Remember" list for quick revision.
+
+> New here? Read [How to use this handbook](00-how-to-use.md) first.
+
+---
+
+## Topics
+
+### 1. SQL ([folder](01-sql/README.md))
+| Page | What you'll learn |
+|---|---|
+| [Window frames: ROWS vs RANGE](01-sql/window-frames-rows-vs-range.md) | Why a running total can give the same value to two rows, and how to make it go row by row |
+| [LAG and missing periods](01-sql/lag-and-missing-periods.md) | Why `LAG` compares with the previous *row* rather than the previous *week*, and how a calendar table fixes it |
+
+### 2. Spark ([folder](02-spark/README.md))
+| Page | What you'll learn |
+|---|---|
+| [Joins: broadcast, sort-merge, shuffle hash](02-spark/joins.md) | How Spark brings matching rows together, and what has to fit in memory for each strategy |
+| [Skew and the incremental running balance](02-spark/skew-incremental-running-balance.md) | Why one huge key makes one task run for hours, and how processing only new data removes the problem |
+
+### Coming next
+| Folder | Topics |
+|---|---|
+| `03-data-modelling/` | Star vs snowflake schema, SCD Type 1 and 2, fact and dimension design |
+| `04-streaming/` | Kafka basics, event time vs processing time, watermarks, exactly-once, CDC |
+| `05-lakehouse/` | Delta Lake and Iceberg: MERGE, time travel, compaction, VACUUM |
+| `06-system-design/` | A repeatable framework, plus worked designs |
+| `07-dsa-python/` | Problem patterns (hashing, two pointers, sliding window...) and Python traps |
+| `08-cloud/` | AWS, Azure and Snowflake essentials for data engineers |
+| `09-behavioral/` | How STAR answers work, with templates |
+
+---
+
+## How every page is laid out
+
+1. **In one line:** the whole idea in one sentence
+2. **Why should I care?** The problem it solves
+3. **The idea:** an everyday analogy, before any jargon
+4. **Step by step:** a tiny example traced line by line
+5. **In code or in the plan:** what it looks like in practice
+6. **When it goes wrong:** failure modes and traps
+7. **Compare with:** a table against the alternatives
+8. **Interview questions:** answers hidden; click to reveal
+9. **Remember:** 3 to 5 bullets for a two-minute revision
+
+## Contributing
+
+Spotted a mistake or something unclear? Open an issue or a pull request. If a beginner can't follow a page, that page needs fixing.

@@ -1,0 +1,34 @@
+# SQL
+
+## Pages
+| Page | One-line idea |
+|---|---|
+| [Window frames: ROWS vs RANGE](window-frames-rows-vs-range.md) | `ROWS` adds up rows one at a time; `RANGE` adds every tied row in one go |
+| [LAG and missing periods](lag-and-missing-periods.md) | `LAG` looks at the previous *row*. To compare with the previous *week*, make sure every week has a row |
+
+## 5-minute cheat sheet
+
+**Window function = a calculation across related rows that keeps every row.** (`GROUP BY` squashes rows into one; a window function doesn't.)
+
+```sql
+function(...) OVER (
+    PARTITION BY ...   -- which rows belong together (like a group)
+    ORDER BY ...       -- the order inside each group
+    ROWS | RANGE ...   -- the frame: which rows count for this row
+)
+```
+
+| Need | Use |
+|---|---|
+| Exactly one row per group (dedupe, latest record) | `ROW_NUMBER()` |
+| Top N **including ties**, with gaps (1, 1, 3) | `RANK()` |
+| Top N **distinct values**, no gaps (1, 1, 2) | `DENSE_RANK()` |
+| Running total | `SUM(x) OVER (PARTITION BY ... ORDER BY ... ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` |
+| Previous or next row's value | `LAG(x)` / `LEAD(x)` |
+| Compare with the previous **period** when periods can be missing | Calendar table + `LEFT JOIN` + `COALESCE`, *then* `LAG` |
+
+**Traps interviewers check:**
+- With `ORDER BY` and no frame, the default frame is **RANGE**, so tied rows get the **same** running total.
+- If the `ORDER BY` isn't unique, the order of tied rows is **not guaranteed**. Add a tie-breaker column (e.g. an ID).
+- In PostgreSQL and SQL Server, `int / int` is **integer division**: `5 / 2 = 2`. Multiply by `100.0` first.
+- Dividing by a value that can be 0? Wrap it: `NULLIF(x, 0)`.
