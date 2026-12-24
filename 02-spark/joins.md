@@ -92,9 +92,9 @@ Someone broadcasts a 150 MB (Parquet, on disk) table and the **driver** crashes 
 | Fix | Why |
 |---|---|
 | **Shrink the broadcast side first**: `select` only the join key and needed columns, `filter` the rows | Often turns 150 MB into 20 MB. Still a broadcast, still no shuffle |
-| Give the driver more memory (`spark.driver.memory`, and `spark.driver.maxResultSize` if needed) | Quick, but it treats the symptom |
 | Remove the hint and keep **AQE** on | AQE checks real sizes at runtime and broadcasts only if it really fits |
 | Use sort-merge or shuffle hash instead | Safe, but now the big table is shuffled |
+| Give the driver more memory (`spark.driver.memory`, and `spark.driver.maxResultSize` if needed) | A **workaround**: it treats the symptom, and every executor still holds a full copy |
 
 > **Remember:** a broadcast goes **through the driver**, and the size that matters is the size **in memory**, not on disk.
 
@@ -270,7 +270,7 @@ The **whole build-side partition** must fit in **that task's share** of the exec
 That's also why Spark always builds from the **smaller** side. Building from a 2 TB table would mean 2 TB ÷ 200 partitions ≈ **10 GB of hash table per task**.
 
 ### When Spark picks it
-It isn't the default (`spark.sql.join.preferSortMergeJoin = true`). You get it with a hint (`/*+ SHUFFLE_HASH(customers) */`), by setting that config to `false` (Spark then uses it when one side is clearly smaller), or when **AQE** decides at runtime that the partitions are small enough.
+It isn't the default (`spark.sql.join.preferSortMergeJoin = true`). You get it with a hint (`/*+ SHUFFLE_HASH(customers) */`), or by setting that config to `false`, in which case Spark uses it only when one side is **small per partition** (under 10 MB × shuffle partitions) **and at least 3× smaller** than the other. AQE can also switch to it at runtime, but that's off by default. The full rules are in [How Spark chooses the join](#how-spark-chooses-the-join).
 
 ### In the plan
 ```
@@ -292,6 +292,98 @@ ShuffledHashJoin [cust_id], BuildRight         ← BuildRight = the right side (
 | Speed | Fastest | Medium | Slowest |
 | Safety | Riskiest | Medium | **Safest** |
 | Default when | Small side < 10 MB | Never by default | Both sides big |
+
+## How Spark chooses the join
+
+You don't usually pick the join yourself. Spark checks the options **in a fixed order** and takes the **first one that applies**. These are the rules for equality joins (`a.key = b.key`) in Spark 3.x.
+
+### The decision order
+
+```
+                  ┌─────────────────────────────┐
+                  │ 1. Did you give a HINT?     │── yes ──► use the hint
+                  └─────────────┬───────────────┘
+                                │ no
+                  ┌─────────────▼───────────────┐
+                  │ 2. Is one side ≤ 10 MB?     │── yes ──► BROADCAST hash join
+                  │ (autoBroadcastJoinThreshold)│
+                  └─────────────┬───────────────┘
+                                │ no
+                  ┌─────────────▼───────────────┐
+                  │ 3. preferSortMergeJoin =    │
+                  │    FALSE, and one side is   │── yes ──► SHUFFLE HASH join
+                  │    small per partition AND  │
+                  │    at least 3× smaller?     │
+                  └─────────────┬───────────────┘
+                                │ no  (the default lands here)
+                                ▼
+                         SORT-MERGE join
+
+      …then, while the job runs, AQE may change the choice using real sizes (step 5).
+```
+
+### Step 1: hints win
+
+```python
+orders.join(broadcast(customers), "cust_id")              # broadcast
+orders.join(customers.hint("shuffle_hash"), "cust_id")    # shuffle hash
+orders.join(customers.hint("merge"), "cust_id")           # sort-merge
+```
+
+```sql
+SELECT /*+ SHUFFLE_HASH(c) */ * FROM orders o JOIN customers c ON o.cust_id = c.cust_id;
+```
+
+If hints conflict, the priority is **BROADCAST > MERGE > SHUFFLE_HASH**. A hint is ignored only if the join type can't support it (for example, you can't broadcast the left side of a left outer join, because every left row has to be kept).
+
+### Step 2: is one side tiny? → broadcast
+
+If one side's **estimated size in bytes** is ≤ `spark.sql.autoBroadcastJoinThreshold` (default **10 MB**), Spark broadcasts it. Setting the threshold to `-1` turns automatic broadcasting off.
+
+### Step 3: shuffle hash, only if you allow it
+
+**With default settings, Spark never picks shuffle hash by itself**, because `spark.sql.join.preferSortMergeJoin` is `true`. If you set it to `false`, Spark picks shuffle hash only when **both** checks pass:
+
+| Check | Rule (defaults) | Why |
+|---|---|---|
+| **Small per partition** | build side < 10 MB × `spark.sql.shuffle.partitions` = 10 MB × 200 = **2 GB** | A rough test that each partition's hash table (size ÷ 200, so under 10 MB) will fit in memory |
+| **Much smaller** | build side × 3 ≤ the other side | A hash table only pays off when one side is clearly smaller |
+
+### Step 4: otherwise, sort-merge
+
+If nothing above applied, Spark uses **sort-merge**. That's why it's called the default for big × big: it works at any size, because it spills to disk.
+
+### Examples (default settings unless stated)
+
+| Join | Step reached | Result |
+|---|---|---|
+| 2 TB × 5 MB | Step 2: 5 MB ≤ 10 MB | **Broadcast** |
+| 800 GB × 40 GB | Step 2 no (40 GB > 10 MB); step 3 skipped (`preferSortMergeJoin = true`) | **Sort-merge** |
+| 2 TB × 1 GB, with `preferSortMergeJoin = false` | Step 3: 1 GB < 2 GB ✅ and 3 GB ≤ 2 TB ✅ | **Shuffle hash** |
+| 2 TB × 5 GB, with `preferSortMergeJoin = false` | Step 3: 5 GB < 2 GB ❌ | **Sort-merge** |
+| 2 TB × 5 GB, with `.hint("shuffle_hash")` | Step 1: hint | **Shuffle hash** (about 25 MB per partition, so it fits) |
+
+The last two rows show something easy to miss: a join can be a **good fit** for shuffle hash and still **not be chosen automatically**. That happens when the "10 MB × partitions" rule is stricter than reality. Either add a hint, or raise `spark.sql.shuffle.partitions` (10 MB × 500 = 5 GB) together with `preferSortMergeJoin = false`.
+
+### Step 5: AQE can change the decision at runtime
+
+Steps 2–4 use **estimates** made before any data is read, and estimates can be very wrong, especially after filters. With **AQE** on (the default since Spark 3.2), Spark re-plans once the shuffle stages have finished and it knows the **real** sizes:
+
+| AQE action | When it happens | Default |
+|---|---|---|
+| **Sort-merge → broadcast** | After the shuffle, one side turns out to be ≤ `spark.sql.adaptive.autoBroadcastJoinThreshold` (same 10 MB unless set) | **On**. Common, and very useful after heavy filters |
+| **Sort-merge → shuffle hash** | Every partition of one side is ≤ `spark.sql.adaptive.maxShuffledHashJoinLocalMapThreshold` | **Off** (the threshold defaults to 0) |
+| **Split skewed partitions** | One partition is far bigger than the median, so Spark splits it into several tasks | **On** (`spark.sql.adaptive.skewJoin.enabled`) |
+
+That's why `explain()` before running can show `SortMergeJoin` while the Spark UI afterwards shows `BroadcastHashJoin` (see [How to check which join Spark used](#how-to-check-which-join-spark-used)).
+
+### Non-equality joins
+
+Everything above needs an **equality** condition (`a.key = b.key`). For conditions like `a.ts BETWEEN b.start AND b.end`, or no condition at all, Spark can't hash or sort on a key. It uses a **broadcast nested loop join** (compare every row with every row of a broadcast side), or a **cartesian product** if neither side can be broadcast. Both are O(n × m) and can be extremely slow, so watch for them in `explain()`.
+
+### The interview line
+
+> "Spark goes in order. Hints first. Then broadcast, if one side's estimated size is under the 10 MB threshold. Then shuffle hash, but only if preferSortMergeJoin is turned off and one side is small per partition and at least 3× smaller. Otherwise sort-merge, the default for big × big, because it can spill. At runtime, AQE uses real shuffle sizes: it can switch a sort-merge to a broadcast and split skewed partitions."
 
 ## Skew hurts both shuffle joins
 
@@ -368,6 +460,24 @@ By estimated **size in bytes**, not row count: from file sizes and the plan's es
 **Increase `spark.sql.shuffle.partitions`.** More partitions means fewer keys per partition, so each task's hash table is smaller. (It doesn't help if a single key is huge. That's skew, which needs AQE skew handling or salting, or switching to sort-merge.)
 </details>
 
+**11. Default settings, no hints: you join 800 GB × 40 GB. Which join does Spark pick?**
+<details><summary>Answer</summary>
+
+**Sort-merge.** Not broadcast, because 40 GB is far over the 10 MB threshold. Shuffle hash is skipped because `preferSortMergeJoin` is `true` by default. AQE could still switch to broadcast at runtime, but only if a filter shrank one side below 10 MB.
+</details>
+
+**12. In what order does Spark decide the join strategy?**
+<details><summary>Answer</summary>
+
+(1) Hints (priority BROADCAST > MERGE > SHUFFLE_HASH). (2) Broadcast if one side's estimated size ≤ 10 MB. (3) Shuffle hash only if `preferSortMergeJoin = false`, and one side is under 10 MB × shuffle partitions and at least 3× smaller. (4) Otherwise sort-merge. Then AQE can re-plan at runtime using real sizes.
+</details>
+
+**13. `explain()` showed SortMergeJoin, but the Spark UI shows BroadcastHashJoin. Is something wrong?**
+<details><summary>Answer</summary>
+
+No. That's AQE. `explain()` shows the plan built from estimates. After the shuffle, AQE measured one side at under 10 MB for real, so it switched to a broadcast. The Spark UI shows the final plan (`isFinalPlan=true`).
+</details>
+
 ## Remember
 
 - **Broadcast** = copy the small table everywhere; the big table **never moves**. It goes **through the driver**, and in-memory size ≫ on-disk size.
@@ -375,4 +485,5 @@ By estimated **size in bytes**, not row count: from file sizes and the plan's es
 - **Shuffle hash** = shuffle both → build a hash table from the **smaller** side → probe. No sort, but the build partition **must fit**.
 - In a shuffle hash join, the hash table is **per task** (4 cores → 4 tables sharing memory); the probe side is **streamed** from shuffle files, so it can be any size. "Smaller" is judged by **bytes**, not rows.
 - The difference between them: **how much of the smaller table must be in memory at once**. All of it, one partition of it, or almost none.
+- **How Spark chooses:** hint → broadcast (≤ 10 MB) → shuffle hash (only if `preferSortMergeJoin = false` + small per partition + 3× smaller) → sort-merge. AQE can switch to broadcast at runtime.
 - Check with `explain()`, but trust the **Spark UI** when AQE is on.
