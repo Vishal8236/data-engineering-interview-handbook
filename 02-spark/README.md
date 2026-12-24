@@ -4,6 +4,7 @@
 | Page | One-line idea |
 |---|---|
 | [Joins: broadcast, sort-merge, shuffle hash](joins.md) | All three bring equal keys together; they differ in how much of the smaller table must sit in memory |
+| [Indexes and joins: Postgres / MySQL vs Spark](../01-sql/indexes-and-joins-databases-vs-spark.md) (in SQL) | Why Spark has no indexes, what it uses instead (partition pruning, min/max skipping, Z-order, bucketing), and how its joins differ from a database's |
 | [Skew and the incremental running balance](skew-incremental-running-balance.md) | One huge key means one huge task. Stop reprocessing history and the problem mostly goes away |
 
 ## 5-minute cheat sheet

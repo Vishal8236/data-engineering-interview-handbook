@@ -5,6 +5,7 @@
 |---|---|
 | [Window frames: ROWS vs RANGE](window-frames-rows-vs-range.md) | `ROWS` adds up rows one at a time; `RANGE` adds every tied row in one go |
 | [LAG and missing periods](lag-and-missing-periods.md) | `LAG` looks at the previous *row*. To compare with the previous *week*, make sure every week has a row |
+| [Indexes and joins: Postgres / MySQL vs Spark](indexes-and-joins-databases-vs-spark.md) | Databases jump to rows with B-tree indexes and never shuffle; Spark has no indexes, so it skips, scans in parallel and shuffles |
 | [IN, EXISTS, NOT IN, NOT EXISTS (and the NULL trap)](in-exists-not-in-null-trap.md) | All four filter on "has / has no match"; one NULL in a `NOT IN` list returns zero rows, so default to `NOT EXISTS` |
 
 ## 5-minute cheat sheet
