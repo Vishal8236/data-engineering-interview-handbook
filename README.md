@@ -15,6 +15,7 @@ Every page is written so that **someone seeing the topic for the first time** ca
 |---|---|
 | [Window frames: ROWS vs RANGE](01-sql/window-frames-rows-vs-range.md) | Why a running total can give the same value to two rows, and how to make it go row by row |
 | [LAG and missing periods](01-sql/lag-and-missing-periods.md) | Why `LAG` compares with the previous *row* rather than the previous *week*, and how a calendar table fixes it |
+| [IN, EXISTS, NOT IN, NOT EXISTS (and the NULL trap)](01-sql/in-exists-not-in-null-trap.md) | How the four "match / no match" filters work, why one NULL makes `NOT IN` return nothing, and why `NOT EXISTS` is the safe default |
 
 ### 2. Spark ([folder](02-spark/README.md))
 | Page | What you'll learn |

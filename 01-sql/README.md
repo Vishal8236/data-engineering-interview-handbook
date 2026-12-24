@@ -5,6 +5,7 @@
 |---|---|
 | [Window frames: ROWS vs RANGE](window-frames-rows-vs-range.md) | `ROWS` adds up rows one at a time; `RANGE` adds every tied row in one go |
 | [LAG and missing periods](lag-and-missing-periods.md) | `LAG` looks at the previous *row*. To compare with the previous *week*, make sure every week has a row |
+| [IN, EXISTS, NOT IN, NOT EXISTS (and the NULL trap)](in-exists-not-in-null-trap.md) | All four filter on "has / has no match"; one NULL in a `NOT IN` list returns zero rows, so default to `NOT EXISTS` |
 
 ## 5-minute cheat sheet
 
@@ -32,3 +33,5 @@ function(...) OVER (
 - If the `ORDER BY` isn't unique, the order of tied rows is **not guaranteed**. Add a tie-breaker column (e.g. an ID).
 - In PostgreSQL and SQL Server, `int / int` is **integer division**: `5 / 2 = 2`. Multiply by `100.0` first.
 - Dividing by a value that can be 0? Wrap it: `NULLIF(x, 0)`.
+- `NOT IN (subquery)` returns **zero rows** if the subquery contains a NULL. Use `NOT EXISTS`.
+- To filter on "has a match", use `EXISTS`/`IN`, not a JOIN (a JOIN duplicates rows, one per match).
