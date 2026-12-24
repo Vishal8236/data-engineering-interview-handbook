@@ -22,6 +22,11 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | [Joins: broadcast, sort-merge, shuffle hash](02-spark/joins.md) | How Spark brings matching rows together, and what has to fit in memory for each strategy |
 | [Skew and the incremental running balance](02-spark/skew-incremental-running-balance.md) | Why one huge key makes one task run for hours, and how processing only new data removes the problem |
 
+### 7. DSA in Python ([folder](07-dsa-python/README.md))
+| Page | What you'll learn |
+|---|---|
+| [Time complexity and Big-O](07-dsa-python/time-complexity-big-o.md) | How to work out and explain the time and space cost of any code, from O(1) to O(2ⁿ), including why a nested loop isn't always n² |
+
 ### Coming next
 | Folder | Topics |
 |---|---|
@@ -29,7 +34,6 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | `04-streaming/` | Kafka basics, event time vs processing time, watermarks, exactly-once, CDC |
 | `05-lakehouse/` | Delta Lake and Iceberg: MERGE, time travel, compaction, VACUUM |
 | `06-system-design/` | A repeatable framework, plus worked designs |
-| `07-dsa-python/` | Problem patterns (hashing, two pointers, sliding window...) and Python traps |
 | `08-cloud/` | AWS, Azure and Snowflake essentials for data engineers |
 | `09-behavioral/` | How STAR answers work, with templates |
 
