@@ -178,8 +178,94 @@ Same shuffle, but **no sorting**. In each partition, put the smaller side into a
 o1(3) → Meena    o2(1) → Asha    o4(3) → Meena    o6(1) → Asha
 ```
 
+### Inside one task: what's in memory, and what's on disk
+
+The step-by-step above looks simple. Here's what actually happens inside the task for P1, because interviewers often go one level deeper.
+
+#### Both tables' rows for P1 are guaranteed to be in P1
+
+Both tables were shuffled with **the same rule** (`hash(cust_id) % number_of_partitions`) and **the same number of partitions**. So the same key always gets the same partition number in both tables: every `cust_id = 3` row from orders **and** from customers is in P1. A key can never be split across partitions, which is why each task can join on its own without looking at any other partition.
+
+#### The build side is loaded whole; the probe side is streamed from disk
+
+After the shuffle, **both** sides of P1 sit in **shuffle files on the executors' local disks** (see "Map side" above). The task reads them in two different ways:
+
+```
+Task for P1 (one core)
+  ① BUILD:  fetch customers' P1 blocks → load ALL of them → hash table IN MEMORY
+            { 1 → Asha,  3 → Meena,  5 → Kiran }
+
+  ② PROBE:  fetch orders' P1 blocks as a STREAM (local disk, or network from other executors)
+            a small buffer at a time, one row at a time:
+              o1(3) → look up 3 → output (o1, Meena) → row discarded
+              o2(1) → look up 1 → output (o2, Asha)  → row discarded
+              ...
+            rows not yet read stay in the shuffle files until the stream reaches them
+```
+
+At any moment the task's memory holds:
+
+| What | How much |
+|---|---|
+| The customers hash table for P1 | The **whole** partition, which is why it must fit |
+| Orders rows being processed | A **small buffer** of fetched blocks (up to about 48 MB in flight by default, `spark.reducer.maxSizeInFlight`), read row by row |
+| Output rows | Passed straight to the next step (write, aggregation...), not collected |
+
+**Analogy:** a cashier checking receipts against a price list. The price list (build side) is small, so it's pinned to the wall for instant lookups. The receipts (probe side) arrive in a queue, one at a time. A longer queue takes more **time**, but needs no more **wall space**.
+
+**Consequence:** the probe side can be **any size**. A 50 GB orders partition doesn't need 50 GB of memory; it just takes longer to read. **Only the build side has to fit.**
+
+#### One hash table per task, not per executor
+
+Each **task** builds its **own** hash table from its own partition. An executor with 4 cores runs 4 tasks at once, so it holds **4 hash tables at the same time**, in the same memory:
+
+```
+Executor (one JVM, 16 GB heap, 4 cores)
+├── core 1 → task P7  → hash table for P7
+├── core 2 → task P8  → hash table for P8
+├── core 3 → task P9  → hash table for P9
+└── core 4 → task P10 → hash table for P10
+```
+
+The tasks **share** the executor's memory for execution (joins, sorts, aggregations):
+
+| Step | Example: 16 GB heap, 4 cores |
+|---|---|
+| Heap minus ~300 MB reserved, × `spark.memory.fraction` (0.6) | ≈ **9.4 GB** unified pool (execution + cache) |
+| With N tasks running, each task gets at most **1/N** of execution memory (and at least about 1/(2N)) | ÷ 4 ≈ **2.3 GB max per task**, less if data is cached |
+
+So "the build partition must fit" really means **it must fit in that task's share**, not in the whole executor. A 500 MB partition hash table is fine; a 4 GB one (from a skewed key, say) makes the task fail, even though the executor has 16 GB.
+
+Compare broadcast: the broadcast table has **one copy per executor**, shared read-only by all its cores.
+
+| | Broadcast hash join | Shuffle hash join |
+|---|---|---|
+| Hash table covers | The **whole** small table | **One partition** of the smaller side |
+| Copies per executor | **One**, shared by all cores | **One per running task** |
+| Built by | The **driver**, then shipped | **Each task**, after the shuffle |
+| Fails as | Driver OOM, or no executor can hold the copy | **One task** OOMs on an oversized partition |
+
+#### How Spark decides which side is "smaller"
+
+By **estimated size in bytes**, not by row count, and for the **whole table**, not each partition.
+
+| When | What Spark measures |
+|---|---|
+| Planning time | The plan's `sizeInBytes` estimate: mostly **file sizes**, adjusted for selected columns and filters. With `ANALYZE TABLE ... COMPUTE STATISTICS` and cost-based optimisation on, it uses **row count × average row size** |
+| Runtime, with **AQE** | The **actual bytes** each side wrote to the shuffle: real measurements, not guesses |
+
+Bytes, because **memory** is what runs out: 1 million narrow rows are tiny, and 1 million rows with 200 columns of text are huge. Planning-time estimates can be badly off (after heavy filters, or with no statistics), which is a big part of why AQE re-plans using the real shuffle sizes. The **join type** can also restrict the choice: in a left outer join, Spark usually builds from the right side, because every left row must be kept.
+
+#### Worked check
+
+In one task, the customers partition is **20 MB** and the orders partition is **50 GB**. The task has about 2 GB. Does it run out of memory?
+
+**No.** The 20 MB build side fits easily, and the 50 GB is streamed chunk by chunk. **But** a 50 GB partition next to ~1 GB ones is **skew**: this task becomes the **straggler** that the whole stage waits for. The symptom changes from a crash to a slow job. The fix is the skew toolkit (below).
+
 ### The risk ❌
-The **whole build-side partition** must fit in the executor's memory. If one partition of the build side is too big, the task fails with an **executor OOM**, where sort-merge would have spilled to disk.
+The **whole build-side partition** must fit in **that task's share** of the executor's memory (see above). If one partition of the build side is too big, the task fails with an **executor OOM**, where sort-merge would have spilled to disk.
+
+**Fixes, cheapest first:** raise `spark.sql.shuffle.partitions` (more partitions → smaller hash tables per task); give executors more memory or fewer cores (a bigger share per task); fix skew on the key; or fall back to sort-merge.
 
 That's also why Spark always builds from the **smaller** side. Building from a 2 TB table would mean 2 TB ÷ 200 partitions ≈ **10 GB of hash table per task**.
 
@@ -237,7 +323,7 @@ The broadcast table is collected **into the driver**, which builds the hash tabl
 **3. Give three fixes for question 2, best first.**
 <details><summary>Answer</summary>
 
-(1) Prune the broadcast side to the needed columns and rows so it really is small; (2) raise driver memory; (3) remove the hint and let AQE decide, or fall back to sort-merge and accept the shuffle.
+(1) Prune the broadcast side to the needed columns **and rows**, so it really is small (free, and often enough). (2) Remove the hint and let **AQE** choose the join at runtime from real sizes. (3) Fall back to **sort-merge** and accept the shuffle of the big table; it spills, so it's safe. Raising driver memory also works, but call it a **workaround**: every executor still has to hold a full copy of the table.
 </details>
 
 **4. Why does Spark default to sort-merge rather than shuffle hash?**
@@ -258,10 +344,35 @@ Each partition's hash table would be about 2 TB / 200 ≈ 10 GB, far more than a
 No. The file is read **once**, one task per file piece. The driver combines the pieces into a hash table, then **sends a copy** to every executor. Executors *receive* copies; they don't each read the file.
 </details>
 
+**7. In a shuffle hash join, is the hash table built once per executor or once per task?**
+<details><summary>Answer</summary>
+
+Once per **task**, from that task's partition of the smaller side. An executor with 4 cores runs 4 tasks at once, so it holds 4 hash tables, sharing its execution memory (each task gets at most about 1/4). A broadcast table is different: one copy per executor, shared by all its cores.
+</details>
+
+**8. Shuffle hash join: the build partition is 20 MB, the probe partition is 50 GB, and the task has 2 GB. Does it OOM?**
+<details><summary>Answer</summary>
+
+No. Only the build side is held in memory. The probe side is streamed from shuffle files on disk in small buffered chunks, so it can be any size. But a 50 GB partition means skew, so this task becomes a straggler: slow, not crashed.
+</details>
+
+**9. How does Spark decide which side of a join is smaller?**
+<details><summary>Answer</summary>
+
+By estimated **size in bytes**, not row count: from file sizes and the plan's estimates, or from table statistics if they've been computed. With AQE on, it uses the actual shuffle output sizes at runtime, which is more reliable. The join type can also limit which side may be the build side.
+</details>
+
+**10. A shuffle hash join task OOMs. Which config do you change first, and how?**
+<details><summary>Answer</summary>
+
+**Increase `spark.sql.shuffle.partitions`.** More partitions means fewer keys per partition, so each task's hash table is smaller. (It doesn't help if a single key is huge. That's skew, which needs AQE skew handling or salting, or switching to sort-merge.)
+</details>
+
 ## Remember
 
 - **Broadcast** = copy the small table everywhere; the big table **never moves**. It goes **through the driver**, and in-memory size ≫ on-disk size.
 - **Sort-merge** = shuffle both → sort → two-pointer merge. Slowest, but **spills**, so it's the safe default.
 - **Shuffle hash** = shuffle both → build a hash table from the **smaller** side → probe. No sort, but the build partition **must fit**.
+- In a shuffle hash join, the hash table is **per task** (4 cores → 4 tables sharing memory); the probe side is **streamed** from shuffle files, so it can be any size. "Smaller" is judged by **bytes**, not rows.
 - The difference between them: **how much of the smaller table must be in memory at once**. All of it, one partition of it, or almost none.
 - Check with `explain()`, but trust the **Spark UI** when AQE is on.
