@@ -29,6 +29,13 @@ Every page is written so that **someone seeing the topic for the first time** ca
 |---|---|
 | [Time complexity and Big-O](07-dsa-python/time-complexity-big-o.md) | How to work out and explain the time and space cost of any code, from O(1) to O(2ⁿ), including why a nested loop isn't always n² |
 
+### 10. Production incidents ([folder](10-production-incidents/README.md))
+| Page | What you'll learn |
+|---|---|
+| [Hex (2022): a broken CDC connector filled the production disk](10-production-incidents/hex-2022-cdc-wal-filled-disk.md) | How the Postgres WAL works, why a stuck replication slot can take down the source database, and how `max_slot_wal_keep_size` caps it (with measured demos) |
+| [Cloudflare (2024): a blank config lost 55% of customer logs](10-production-incidents/cloudflare-2024-lost-logs.md) | Fail-open vs fail-closed, why buffers need limits, config validation, and why data was lost rather than delayed |
+| [GitLab (2017): production data deleted, five backups that didn't work](10-production-incidents/gitlab-2017-database-deleted-backups-failed.md) | Why the replica broke, why every backup failed silently, RPO vs RTO, and how to make backups trustworthy |
+
 ### Coming next
 | Folder | Topics |
 |---|---|
