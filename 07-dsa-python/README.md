@@ -4,6 +4,7 @@
 | Page | One-line idea |
 |---|---|
 | [Time complexity and Big-O](time-complexity-big-o.md) | Big-O describes how the work grows when the input grows: drop constants, keep the biggest term, count total work in nested loops |
+| [Move Zeroes and the write-pointer pattern](move-zeroes-write-pointer.md) | A write pointer marks the next slot for a kept item; one pass, O(1) extra space |
 
 ## 5-minute cheat sheet
 

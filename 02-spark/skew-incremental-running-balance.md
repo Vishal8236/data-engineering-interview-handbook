@@ -90,6 +90,37 @@ result = (today.join(prev, "account_id", "left")
 # then MERGE each account's last running_balance into balance_state for run_date
 ```
 
+## Skew in other places: groupBy and joins
+
+Running totals are the hardest case. For `groupBy` and joins, the usual toolkit works, but **which fix applies depends on the operation**.
+
+**Step 1 is always the same: find the hot key.**
+
+```python
+df.groupBy("key").count().orderBy(F.desc("count")).show(10)
+```
+
+Very often the hot key is **NULL**, an empty string or a default like `-1`. Those rows usually don't belong in the join or aggregation at all, so **filter them out** (or handle them separately) and the skew disappears.
+
+| Operation | Partial aggregation helps? | AQE skew handling? | Salting? |
+|---|---|---|---|
+| `groupBy().sum()` / `count()` | **Yes**: each task adds up its own rows before the shuffle, so a hot key sends one row per task, not millions | No (AQE splits skewed **joins** only) | Rarely needed |
+| `groupBy().agg(collect_list(...))` | **No**: every row must travel | No | **Yes** |
+| Shuffle join (sort-merge) | n/a | **Yes**: `spark.sql.adaptive.skewJoin.enabled` splits the oversized partition | Yes, if AQE isn't enough |
+| Window (running total) | No | No | **No**: breaks the order |
+
+**So if a `groupBy().sum()` shows one task reading 15 GB, be suspicious:** partial aggregation should have shrunk it. Check whether the aggregation can't be combined (like `collect_list`), or whether the skew is actually in a **join** in the same stage.
+
+### Two-step salted aggregation
+
+```python
+salted = df.withColumn("salt", (F.rand() * 10).cast("int"))
+step1 = salted.groupBy("key", "salt").agg(F.sum("amount").alias("part"))   # hot key spread over 10 tasks
+result = step1.groupBy("key").agg(F.sum("part").alias("total"))            # combine the 10 parts
+```
+
+The hot key is split across 10 tasks in step 1. Step 2 is tiny: at most 10 rows per key.
+
 ## Follow-ups interviewers ask
 
 | Question | Good answer |

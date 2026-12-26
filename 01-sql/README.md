@@ -7,6 +7,7 @@
 | [LAG and missing periods](lag-and-missing-periods.md) | `LAG` looks at the previous *row*. To compare with the previous *week*, make sure every week has a row |
 | [Indexes and joins: Postgres / MySQL vs Spark](indexes-and-joins-databases-vs-spark.md) | Databases jump to rows with B-tree indexes and never shuffle; Spark has no indexes, so it skips, scans in parallel and shuffles |
 | [IN, EXISTS, NOT IN, NOT EXISTS (and the NULL trap)](in-exists-not-in-null-trap.md) | All four filter on "has / has no match"; one NULL in a `NOT IN` list returns zero rows, so default to `NOT EXISTS` |
+| [Latest row per key (deduplication)](latest-row-per-key.md) | `ROW_NUMBER()` newest first with a tie-breaker, keep `rn = 1`; order by event time, not arrival order |
 
 ## 5-minute cheat sheet
 

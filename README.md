@@ -17,17 +17,22 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | [LAG and missing periods](01-sql/lag-and-missing-periods.md) | Why `LAG` compares with the previous *row* rather than the previous *week*, and how a calendar table fixes it |
 | [Indexes and joins: Postgres / MySQL vs Spark](01-sql/indexes-and-joins-databases-vs-spark.md) | How a B-tree index finds rows in a few page reads, why Spark has no indexes (and what it uses instead), and how database joins differ from Spark joins, with real Postgres plans |
 | [IN, EXISTS, NOT IN, NOT EXISTS (and the NULL trap)](01-sql/in-exists-not-in-null-trap.md) | How the four "match / no match" filters work, why one NULL makes `NOT IN` return nothing, and why `NOT EXISTS` is the safe default |
+| [Latest row per key (deduplication)](01-sql/latest-row-per-key.md) | How to keep one current row per customer with `ROW_NUMBER()`, and the traps: ties, late-arriving rows, `DESC` on one column only, and stitching rows with `MAX()` |
 
 ### 2. Spark ([folder](02-spark/README.md))
 | Page | What you'll learn |
 |---|---|
 | [Joins: broadcast, sort-merge, shuffle hash](02-spark/joins.md) | How Spark brings matching rows together, and what has to fit in memory for each strategy |
-| [Skew and the incremental running balance](02-spark/skew-incremental-running-balance.md) | Why one huge key makes one task run for hours, and how processing only new data removes the problem |
+| [Skew and the incremental running balance](02-spark/skew-incremental-running-balance.md) | Why one huge key makes one task run for hours, which fix works for groupBy, joins and windows, and how processing only new data removes the problem |
+| [Partitions: read tasks, file formats and shuffle sizing](02-spark/partitions-read-tasks-and-shuffle-sizing.md) | How many tasks Spark uses to read a file (the 128 MB rule), why one gzip file means one core, on-disk vs in-memory size, and how to size shuffle partitions |
+| [cache() vs persist()](02-spark/cache-vs-persist.md) | Why caching is lazy, what the default storage level is, which level to pick, and when caching makes a job slower |
+| [repartition() vs coalesce()](02-spark/repartition-vs-coalesce.md) | Shuffle vs no shuffle, and the hidden trap: coalesce can make the whole stage before it run on only a few cores |
 
 ### 7. DSA in Python ([folder](07-dsa-python/README.md))
 | Page | What you'll learn |
 |---|---|
 | [Time complexity and Big-O](07-dsa-python/time-complexity-big-o.md) | How to work out and explain the time and space cost of any code, from O(1) to O(2ⁿ), including why a nested loop isn't always n² |
+| [Move Zeroes and the write-pointer pattern](07-dsa-python/move-zeroes-write-pointer.md) | How one pointer for reading and one for writing solves in-place list problems in O(n) time and O(1) space, with the common index bugs |
 
 ### 10. Production incidents ([folder](10-production-incidents/README.md))
 | Page | What you'll learn |
