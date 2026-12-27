@@ -13,8 +13,15 @@ Every practice problem gets its own page in [problems/](problems/README.md): con
 
 | # | Problem | Pattern | Time / Space |
 |---|---|---|---|
+| 1 | [Two Sum](problems/lc0001-two-sum.md) | Hashmap of seen values | O(n) / O(n) |
 | 11 | [Container With Most Water](problems/lc0011-container-with-most-water.md) | Two pointers from both ends | O(n) / O(1) |
 | 15 | [3Sum](problems/lc0015-3sum.md) | Sort + two pointers | O(n²) / O(1) extra |
+| 49 | [Group Anagrams](problems/lc0049-group-anagrams.md) | Hashmap with a canonical key | O(n·k) / O(n·k) |
+| 88 | [Merge Sorted Array](problems/lc0088-merge-sorted-array.md) | Two pointers, backwards | O(m+n) / O(1) |
+| 128 | [Longest Consecutive Sequence](problems/lc0128-longest-consecutive-sequence.md) | Hash set + start-of-run | O(n) / O(n) |
+| 238 | [Product of Array Except Self](problems/lc0238-product-of-array-except-self.md) | Prefix and suffix products | O(n) / O(1) extra |
+| 283 | [Move Zeroes](move-zeroes-write-pointer.md) | Write pointer | O(n) / O(1) |
+| 347 | [Top K Frequent Elements](problems/lc0347-top-k-frequent-elements.md) | Counting + bucket sort | O(n) / O(n) |
 
 ## 5-minute cheat sheet
 

@@ -32,7 +32,7 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | Page | What you'll learn |
 |---|---|
 | [Time complexity and Big-O](07-dsa-python/time-complexity-big-o.md) | How to work out and explain the time and space cost of any code, from O(1) to O(2ⁿ), including why a nested loop isn't always n² |
-| [Solved problems](07-dsa-python/problems/README.md) | One page per LeetCode problem, worked the interview way: constraints, brute force, key insight, proof, trace, code, complexity, bugs, follow-ups. So far: LC 11, LC 15 |
+| [Solved problems](07-dsa-python/problems/README.md) | One page per LeetCode problem, worked the interview way: constraints, brute force, key insight, proof, trace, code, complexity, bugs, follow-ups. So far: LC 1, 11, 15, 49, 88, 128, 238, 347 (plus Move Zeroes) |
 | [Reading constraints: from n to the right complexity](07-dsa-python/constraints-to-complexity.md) | How to turn `n <= 10^5` into a target complexity before solving: the step budget, counting log n and n log n, and the n → complexity cheat sheet |
 | [Move Zeroes and the write-pointer pattern](07-dsa-python/move-zeroes-write-pointer.md) | How one pointer for reading and one for writing solves in-place list problems in O(n) time and O(1) space, with the common index bugs |
 

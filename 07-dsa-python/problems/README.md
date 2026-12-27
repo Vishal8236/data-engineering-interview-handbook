@@ -20,8 +20,19 @@ How to revise: read only the problem and constraints, say your approach **aloud*
 
 | # | Problem | Pattern | Time / Space | Key idea |
 |---|---|---|---|---|
+| 1 | [Two Sum](lc0001-two-sum.md) | Hashmap of seen values | O(n) / O(n) | Look up `target − x` **before** storing `x` |
 | 11 | [Container With Most Water](lc0011-container-with-most-water.md) | Two pointers from both ends | O(n) / O(1) | Move the **shorter** line: every pair it could still form is narrower and capped by it |
 | 15 | [3Sum](lc0015-3sum.md) | Sort + two pointers | O(n²) / O(1) extra | Fix one number, Two Sum II on the rest; skip equal neighbours |
+| 49 | [Group Anagrams](lc0049-group-anagrams.md) | Hashmap with a canonical key | O(n·k) / O(n·k) | Same letters → same key (sorted word or 26 counts) |
+| 88 | [Merge Sorted Array](lc0088-merge-sorted-array.md) | Two pointers + write pointer, backwards | O(m+n) / O(1) | Fill from the empty back: nothing gets overwritten |
+| 128 | [Longest Consecutive Sequence](lc0128-longest-consecutive-sequence.md) | Hash set + start-of-run check | O(n) / O(n) | Only count from run starts; each number visited at most twice |
+| 238 | [Product of Array Except Self](lc0238-product-of-array-except-self.md) | Prefix and suffix products | O(n) / O(1) extra | Left product × right product, two passes |
 | 283 | [Move Zeroes](../move-zeroes-write-pointer.md) | Write pointer | O(n) / O(1) | `w` marks the next slot for a kept item |
+| 347 | [Top K Frequent Elements](lc0347-top-k-frequent-elements.md) | Counting + bucket sort (or heap) | O(n) / O(n) | A count is 1..n, so bucket by count instead of sorting |
+
+**By pattern:**
+- **Hashing:** 1, 49, 128, 347
+- **Two pointers:** 11, 15, 88 (and 283's write pointer)
+- **Prefix / suffix:** 238
 
 New problems are added after each practice session.
