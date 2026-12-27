@@ -41,6 +41,13 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | [Cloudflare (2024): a blank config lost 55% of customer logs](10-production-incidents/cloudflare-2024-lost-logs.md) | Fail-open vs fail-closed, why buffers need limits, config validation, and why data was lost rather than delayed |
 | [GitLab (2017): production data deleted, five backups that didn't work](10-production-incidents/gitlab-2017-database-deleted-backups-failed.md) | Why the replica broke, why every backup failed silently, RPO vs RTO, and how to make backups trustworthy |
 
+### 11. Question bank ([folder](11-question-bank/README.md))
+Scenario questions with a model spoken answer, a detailed explanation, common mistakes and follow-ups. Answer aloud first, then reveal.
+| Page | What you'll practise |
+|---|---|
+| [Spark questions](11-question-bank/spark-questions.md) | Broadcast driver OOM, sizing shuffle partitions, skew in groupBy vs join, cache defaults |
+| [SQL questions](11-question-bank/sql-questions.md) | ROWS vs RANGE with ties, NOT IN with NULL |
+
 ### Coming next
 | Folder | Topics |
 |---|---|
