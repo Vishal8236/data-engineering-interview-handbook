@@ -7,6 +7,15 @@
 | [Reading constraints: from n to the right complexity](constraints-to-complexity.md) | Put the largest n into each complexity, count the steps, keep what fits in ~10⁷ (Python); includes counting log n and n log n |
 | [Move Zeroes and the write-pointer pattern](move-zeroes-write-pointer.md) | A write pointer marks the next slot for a kept item; one pass, O(1) extra space |
 
+## Solved problems
+
+Every practice problem gets its own page in [problems/](problems/README.md): constraints → brute force → key insight → optimal steps → why it's correct → hand trace → code → complexity → bugs → follow-ups → 30-second answer.
+
+| # | Problem | Pattern | Time / Space |
+|---|---|---|---|
+| 11 | [Container With Most Water](problems/lc0011-container-with-most-water.md) | Two pointers from both ends | O(n) / O(1) |
+| 15 | [3Sum](problems/lc0015-3sum.md) | Sort + two pointers | O(n²) / O(1) extra |
+
 ## 5-minute cheat sheet
 
 **The doubling test: double the input, then look at the steps**
