@@ -596,3 +596,5 @@ A B-tree index lets the database discard most of the remaining data at each leve
 - **Nested loops multiply only when the inner count depends on the input.** Otherwise, count the **total** inner work (LC 128 → O(n); friends → O(V + E)).
 - **Always give time and space,** use **two letters for two inputs**, and watch for hidden O(n) lines like `x in list`.
 - **Big-O isn't real speed:** constants matter for small data. Saying so in an interview shows real understanding.
+
+**Next:** [Reading constraints: from n to the right complexity](constraints-to-complexity.md) shows how to use Big-O to pick an approach from a problem's limits.

@@ -4,6 +4,7 @@
 | Page | One-line idea |
 |---|---|
 | [Time complexity and Big-O](time-complexity-big-o.md) | Big-O describes how the work grows when the input grows: drop constants, keep the biggest term, count total work in nested loops |
+| [Reading constraints: from n to the right complexity](constraints-to-complexity.md) | Put the largest n into each complexity, count the steps, keep what fits in ~10⁷ (Python); includes counting log n and n log n |
 | [Move Zeroes and the write-pointer pattern](move-zeroes-write-pointer.md) | A write pointer marks the next slot for a kept item; one pass, O(1) extra space |
 
 ## 5-minute cheat sheet
@@ -30,5 +31,16 @@
 | `x in my_list` | O(n) | A set: O(1) |
 | `my_list.pop(0)` | O(n) | `collections.deque.popleft()` |
 | `s += "a"` in a loop | Up to O(n²) | `"".join(parts)` |
+
+**Constraints → target complexity (Python budget ≈ 10⁷ steps)**
+| n up to | Aim for |
+|---|---|
+| 20 | O(2ⁿ) |
+| 500 | O(n³) |
+| 3,000 – 5,000 | O(n²) |
+| 10⁵ – 10⁶ | O(n log n) or O(n) |
+| 10⁹ | O(log n) or O(1) |
+
+log₂ anchors: 10³ → 10, 10⁶ → 20, 10⁹ → 30.
 
 **Always say:** time **and** space, which variable is which, and "not counting the output" when relevant.
