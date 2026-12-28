@@ -27,6 +27,7 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | [Partitions: read tasks, file formats and shuffle sizing](02-spark/partitions-read-tasks-and-shuffle-sizing.md) | How many tasks Spark uses to read a file (the 128 MB rule), why one gzip file means one core, on-disk vs in-memory size, and how to size shuffle partitions |
 | [cache() vs persist()](02-spark/cache-vs-persist.md) | Why caching is lazy, what the default storage level is, which level to pick, and when caching makes a job slower |
 | [repartition() vs coalesce()](02-spark/repartition-vs-coalesce.md) | Shuffle vs no shuffle, and the hidden trap: coalesce can make the whole stage before it run on only a few cores |
+| [Spill](02-spark/spill.md) | What a task does when its memory fills (sorted runs + streaming merge), memory per task, why Spill (Memory) ≠ Spill (Disk), what can't spill, reading spill in the UI, and fixes with numbers |
 
 ### 7. DSA in Python ([folder](07-dsa-python/README.md))
 | Page | What you'll learn |

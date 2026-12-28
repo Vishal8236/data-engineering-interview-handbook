@@ -9,6 +9,7 @@
 | [Partitions: read tasks, file formats and shuffle sizing](partitions-read-tasks-and-shuffle-sizing.md) | Read tasks ≈ size on disk ÷ 128 MB; one gzip file = one task; aim for ~128–200 MB per shuffle partition |
 | [cache() vs persist()](cache-vs-persist.md) | Both keep a DataFrame for reuse; `cache()` uses the default (memory and disk), `persist()` lets you choose; nothing happens until an action |
 | [repartition() vs coalesce()](repartition-vs-coalesce.md) | repartition shuffles to even partitions; coalesce merges without a shuffle but can shrink the whole stage before it |
+| [Spill](spill.md) | A task's sort/aggregate memory fills, so it writes sorted runs to local disk and stream-merges them; memory per task ≈ pool / running tasks; slow, but things that can't spill crash |
 
 ## 5-minute cheat sheet
 

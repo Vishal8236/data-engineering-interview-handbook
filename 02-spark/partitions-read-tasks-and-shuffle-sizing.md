@@ -67,7 +67,7 @@ A single 10 GB task is also risky: it can spill to disk or run out of memory.
 
 ## Part 2: 128 MB on disk is not 128 MB in memory
 
-The 128 MB is measured **on disk**, compressed. In memory, the rows are decompressed and turned into Java objects, so they are often **3 to 10 times bigger**.
+The 128 MB is measured **on disk**, compressed. In memory, the rows are decompressed and stored row by row in Spark's binary row format (`UnsafeRow`, every field padded to 8 bytes), so they are often **3 to 10 times bigger**.
 
 Does a 128 MB split need 1 GB of memory? **Usually no.** For reading, filtering and writing, Spark **streams** the rows in small batches, so it never holds the whole partition at once.
 

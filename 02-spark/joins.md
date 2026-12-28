@@ -85,7 +85,7 @@ flowchart LR
 Someone broadcasts a 150 MB (Parquet, on disk) table and the **driver** crashes with `OutOfMemoryError`. Why?
 
 1. The **whole** table is collected **into the driver** (step 2 above).
-2. 150 MB of **compressed, columnar** Parquet becomes Java objects plus a hash table in memory: often **5 to 10 times bigger**, so 1 GB or more.
+2. 150 MB of **compressed, columnar** Parquet becomes uncompressed rows (Spark's binary `UnsafeRow` format) plus a hash table in memory: often **5 to 10 times bigger**, so 1 GB or more.
 3. The driver often has only 1 to 2 GB, and it's also running everything else.
 
 **Fixes, best first:**

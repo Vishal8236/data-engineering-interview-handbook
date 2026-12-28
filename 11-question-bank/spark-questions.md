@@ -795,7 +795,7 @@ Within one partition after the shuffle:
 
 It's per task, not "the executor is full": a task can spill while the executor still has free memory.
 
-**Why 40 GB vs 8 GB:** in memory, rows are Java objects (headers, pointers, UTF-16 strings), much larger than the bytes. On disk they are serialized and compressed (LZ4 by default). About 5× is normal.
+**Why 40 GB vs 8 GB:** in memory, Spark SQL keeps rows **uncompressed** in its binary row format (`UnsafeRow`: every field padded to an 8-byte slot, plus a null bitmap and a pointer array used for sorting). On disk the same rows are compressed (LZ4 by default). The ratio depends on the data (wide strings and repeated values compress well); here the UI shows 5×.
 
 **Fix 1: more shuffle partitions**
 - now: 400 GB / 200 = **2 GB per task** (compressed) ≈ 10 GB in memory
@@ -809,5 +809,7 @@ It's per task, not "the executor is full": a task can spill while the executor s
 
 **Also:** spill in only a few tasks = **skew** (see S3); select only needed columns and filter before the shuffle so less data moves.
 </details>
+
+**Deeper:** [Spill](../02-spark/spill.md)
 
 **Common mistakes:** "executor memory is full"; thinking the leftover input waits on disk; answering only the first part; "add memory" without memory-per-task math; missing skew.
