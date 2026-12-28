@@ -709,3 +709,105 @@ Within one partition after the shuffle:
 </details>
 
 **Common mistakes:** "salt it"; "add executors" (one task can't use them); not questioning whether a 200M-event user is real.
+
+## S19. "The job took 20 minutes yesterday and 3 hours today. Nobody changed the code."
+
+**Question:** what do you check first, and in what order?
+
+**What the interviewer is testing:** a calm, ordered diagnosis that starts from evidence (what changed, which stage got slow), not a jump to a favourite fix.
+
+<details><summary>Model answer (30 seconds)</summary>
+
+"First I'd confirm what changed in the **input**: size, row count and **number of files** vs yesterday. Then in the Spark UI I'd **compare today's run with yesterday's stage by stage**, find the stage that got slow, and read its task metrics. Max task time far above the median means **skew**, so I'd find the hot key (often NULL). **Spill** or high **GC time** means partitions are too big for memory. I'd check the SQL tab for a **plan change**, like a broadcast join that became sort-merge because a table grew. Last, the **cluster**: executor count, node type, autoscaling, other jobs sharing it."
+</details>
+
+<details><summary>Detailed explanation</summary>
+
+"No code change" does not mean "nothing changed". The usual suspects, each with where to look:
+
+| Suspect | Where to look | What you'd see |
+|---|---|---|
+| More data | source table / input size in the stage | 10 GB yesterday, 100 GB today |
+| Many small files | file count in the input path, stage input | same 10 GB, 80 files -> 50,000 files (see S20) |
+| Skew | stage page: task duration and shuffle read, max vs median | 199 tasks done in 1 min, 1 task 2 hours |
+| Spill / GC | task metrics: Spill (Memory/Disk), GC time | spill in every task -> partitions too big (see S21) |
+| Plan change | SQL tab: join operators today vs yesterday | `BroadcastHashJoin` yesterday, `SortMergeJoin` today |
+| Cluster | Executors tab, cluster events | 10 executors yesterday, 4 today; spot nodes lost |
+
+**Find the slow stage before fixing anything.** Example: the stage-by-stage comparison shows stage 7 went from 2 minutes to 2.5 hours, and everything else is the same. Now you only investigate stage 7.
+
+**Confirm the skewed key before salting:** if the hot key is NULL or `-1`, filter it or handle it separately; salting a NULL key is wasted work.
+</details>
+
+**Common mistakes:** jumping to "add executors" or "salt it" before finding the slow stage; forgetting file count, plan changes and cluster changes.
+
+## S20. Same 10 GB, but 50,000 small files instead of 80. Why is it slower?
+
+**Question:** yesterday 80 Parquet files of ~128 MB; today 50,000 files of ~200 KB, same total size. Why is the job much slower, and how do you fix it?
+
+**What the interviewer is testing:** that you know the cost is **per file**, and how Spark packs small files into read tasks.
+
+<details><summary>Model answer (15 seconds)</summary>
+
+"The cost is per file, not per byte. The driver lists 50,000 objects, and every file needs its own request and a Parquet footer read, which takes far longer than reading 200 KB. Spark packs about 30 small files per task (128 MB max, 4 MB open cost per file), so it's about 1,700 slow tasks instead of 80. Fix it at the source: compact to about 128 MB–1 GB files, or make the writer produce fewer files."
+</details>
+
+<details><summary>Detailed explanation</summary>
+
+**Analogy:** moving 10 kg of rice as one bag (one trip) vs 50,000 tiny packets (all the time goes on picking up and opening packets).
+
+1. **Listing (driver):** before any task runs, the driver lists every file and its size. On S3/ADLS that's network API calls: trivial for 80, slow for 50,000. The file metadata also sits in driver memory.
+2. **Opening (executors):** each file is a separate request plus a read of the Parquet footer (the metadata block at the end of the file) before any data. Each request costs tens of milliseconds; reading 200 KB is almost free.
+3. **Packing math (Spark does not make 50,000 tasks):** files are packed into read tasks of up to `spark.sql.files.maxPartitionBytes` (128 MB), and each file is counted as at least `spark.sql.files.openCostInBytes` (4 MB) extra:
+   - each file "costs" 0.2 + 4 = 4.2 MB
+   - 128 / 4.2 ≈ 30 files per task
+   - 50,000 / 30 ≈ **1,700 tasks** vs 80 yesterday
+4. **Worse skipping:** tiny files have tiny row groups and statistics, so less data can be skipped and there is more metadata to read.
+
+**Fixes, in order:**
+1. Fix the producer (often a streaming job or a writer with too many output partitions).
+2. Compact: Delta `OPTIMIZE`, Iceberg `rewrite_data_files`, or read and rewrite with fewer partitions. Target ~128 MB–1 GB files.
+3. Stopgap: after reading, `coalesce` so the rest of the job doesn't carry ~1,700 small partitions (it does not remove the open cost).
+</details>
+
+**Common mistakes:** "one task per file" (Spark packs them); blaming data size; only fixing the reader when the writer creates the problem.
+
+## S21. Spill (Memory) 40 GB, Spill (Disk) 8 GB. What is spill, and how do you fix it?
+
+**Question:** what is spill, why are the two numbers different, and (200 tasks, 400 GB shuffle read) give two fixes with the numbers.
+
+**What the interviewer is testing:** the mechanism (sorted runs, then a merge), deserialized vs serialized size, and memory **per task**, not per executor.
+
+<details><summary>Model answer (30 seconds)</summary>
+
+"Spill is when a task's execution memory for sort, aggregation or join buffers fills up, so it writes sorted chunks to local disk and merges them at the end. Memory spill is the deserialized object size, disk spill is the serialized, compressed size, so 40 GB becomes 8 GB. With 400 GB over 200 tasks each task reads 2 GB of compressed shuffle data, roughly 10 GB as objects, so it spills. Fix 1: about 3,200 shuffle partitions so each task gets ~128 MB. Fix 2: more memory per task: bigger executors or fewer cores per executor. If only a few tasks spill, it's skew, and more partitions won't help."
+</details>
+
+<details><summary>Detailed explanation</summary>
+
+**How spill works (one task):**
+1. Fill the in-memory buffer with rows.
+2. Buffer full: sort that chunk, write it to local disk as one sorted file (a "run").
+3. Empty the buffer, keep reading input.
+4. At the end, merge-read all the runs.
+
+**Analogy:** sorting exam papers on a small desk: when the desk is full, sort that pile and put it on the floor; start a new pile; at the end merge all the floor piles.
+
+It's per task, not "the executor is full": a task can spill while the executor still has free memory.
+
+**Why 40 GB vs 8 GB:** in memory, rows are Java objects (headers, pointers, UTF-16 strings), much larger than the bytes. On disk they are serialized and compressed (LZ4 by default). About 5× is normal.
+
+**Fix 1: more shuffle partitions**
+- now: 400 GB / 200 = **2 GB per task** (compressed) ≈ 10 GB in memory
+- target: 400 × 1024 / 128 ≈ **3,200 partitions** -> 128 MB per task ≈ 640 MB in memory
+- with AQE: set a high starting number and let AQE coalesce small partitions
+
+**Fix 2: more memory per task**
+- per task ≈ (executor memory − 300 MB) × 0.6 (`spark.memory.fraction`, shared by execution and storage) / cores per executor
+- 16 GB, 4 cores: (16 − 0.3) × 0.6 / 4 ≈ **2.4 GB per task**
+- 16 GB, 2 cores: ≈ **4.7 GB per task** (trade-off: fewer tasks in parallel)
+
+**Also:** spill in only a few tasks = **skew** (see S3); select only needed columns and filter before the shuffle so less data moves.
+</details>
+
+**Common mistakes:** "executor memory is full"; thinking the leftover input waits on disk; answering only the first part; "add memory" without memory-per-task math; missing skew.
