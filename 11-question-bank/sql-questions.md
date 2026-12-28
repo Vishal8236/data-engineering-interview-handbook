@@ -720,3 +720,188 @@ FROM (
 **Common mistakes:** trusting LAG across a gap; subtracting 30 days; integer division.
 
 **Deeper:** [LAG and missing periods](../01-sql/lag-and-missing-periods.md)
+
+## Q15. Sales up 4 weeks in a row (streak of increases)
+
+> **Q15–Q16 note:** queries are SQLite syntax (dates stored as text; `julianday`, `date(x, '+1 day')`), all run on the sample data shown. Postgres equivalents are noted.
+
+**Question:** `weekly_sales(store_id, week_start, revenue)`, one row per store per week, no gaps. An "up week" has revenue **strictly higher** than the store's previous week (the first week is never up; an equal week breaks the run). Return every run of 4+ up weeks: `store_id, streak_start, streak_end, up_weeks`.
+
+<details><summary>Sample data (to try it yourself)</summary>
+
+```sql
+CREATE TABLE weekly_sales (store_id INT, week_start DATE, revenue INT);
+INSERT INTO weekly_sales VALUES
+(1,'2026-11-02',100),(1,'2026-11-09',120),(1,'2026-11-16',130),(1,'2026-11-23',150),(1,'2026-11-30',170),(1,'2026-12-07',160),
+(2,'2026-11-02',200),(2,'2026-11-09',210),(2,'2026-11-16',210),(2,'2026-11-23',220),(2,'2026-11-30',230),(2,'2026-12-07',240),(2,'2026-12-14',250),
+(3,'2026-11-02',50),(3,'2026-11-09',40),(3,'2026-11-16',45),(3,'2026-11-23',60),(3,'2026-11-30',55);
+-- expected: (1, 2026-11-09, 2026-11-30, 4), (2, 2026-11-23, 2026-12-14, 4)
+-- edge test: add store 4 = 100,110,120,130,125 (only 3 up weeks -> must NOT appear)
+```
+</details>
+
+**What the interviewer is testing:** gaps and islands when the island is defined by a **comparison between rows**, not by consecutive dates. The `date - ROW_NUMBER` trick from login streaks does not work here.
+
+<details><summary>Model answer (15 seconds)</summary>
+
+"LAG to flag each week as up (1) or not (0). A running SUM of the *not-up* flags gives every run its own group id, because the id only changes when a run breaks. Keep only up weeks, group by store and group id, count, and keep counts of 4 or more."
+</details>
+
+<details><summary>Detailed explanation</summary>
+
+```sql
+WITH flagged AS (
+  SELECT store_id, week_start, revenue,
+         CASE WHEN revenue > LAG(revenue) OVER w THEN 1 ELSE 0 END AS is_up
+  FROM weekly_sales
+  WINDOW w AS (PARTITION BY store_id ORDER BY week_start)
+),
+grouped AS (
+  SELECT *, SUM(1 - is_up) OVER (PARTITION BY store_id ORDER BY week_start
+                                 ROWS UNBOUNDED PRECEDING) AS grp
+  FROM flagged
+)
+SELECT store_id, MIN(week_start) AS streak_start, MAX(week_start) AS streak_end,
+       COUNT(*) AS up_weeks
+FROM grouped
+WHERE is_up = 1
+GROUP BY store_id, grp
+HAVING COUNT(*) >= 4
+ORDER BY store_id, streak_start;
+```
+
+Store 2 traced (revenue 200, 210, 210, 220, 230, 240, 250):
+
+| week | revenue | is_up | grp |
+|---|---|---|---|
+| 11-02 | 200 | 0 (no previous) | 1 |
+| 11-09 | 210 | 1 | 1 |
+| 11-16 | 210 | 0 (equal breaks) | 2 |
+| 11-23 | 220 | 1 | 2 |
+| 11-30 | 230 | 1 | 2 |
+| 12-07 | 240 | 1 | 2 |
+| 12-14 | 250 | 1 | 2 |
+
+Group 2 up weeks: 11-23 to 12-14, count 4 -> returned.
+
+**Why `revenue > LAG(...)` needs no NULL branch:** on the first row LAG is NULL, the comparison is UNKNOWN, so CASE falls to ELSE 0.
+
+**Why filter `is_up = 1` before grouping:** each group also holds the "breaking" week that starts it. If you count the whole group you get up weeks + 1 (off by one), and `MIN(week_start)` is the breaking week, not the first up week. Adding `+7 days` to it only works when there are no missing weeks.
+
+**ROWS UNBOUNDED PRECEDING:** with no duplicate weeks the default RANGE frame gives the same result; ROWS is explicit and cheaper.
+</details>
+
+**Common mistakes:** counting the breaking row (off by one in both the output and the HAVING filter); using `date - ROW_NUMBER` (that finds consecutive weeks, not increasing ones); treating equal revenue as up; mixing window functions with GROUP BY in the same SELECT.
+
+**Follow-up: weeks can be missing.** LAG uses the previous *row*, not the previous *week*: with 11-16 missing, 11-23 is compared with 11-09 and a run silently crosses the gap (a fake streak). Fix: also LAG `week_start`, and set `is_up = 0` when the gap is more than 7 days (`julianday(week_start) - julianday(LAG(week_start) OVER w) > 7`; Postgres `week_start - LAG(week_start) OVER w > 7`).
+
+**Related:** Q7 login streaks (consecutive dates, `date - DENSE_RANK`), Q8 sessionization (same flag + running SUM trick), Q6 / Q14 (LAG across gaps).
+
+## Q16. Driving minutes per driver per calendar day, trips crossing midnight (Uber)
+
+**Question:** `trips(trip_id, driver_id, start_ts, end_ts)`. Return total driving minutes per driver per calendar day; a trip that crosses midnight is **split** between the two days. Trips are under 24 hours and don't overlap. Leave out days with 0 minutes.
+
+<details><summary>Sample data (to try it yourself)</summary>
+
+```sql
+CREATE TABLE trips (trip_id INT, driver_id INT, start_ts TEXT, end_ts TEXT);
+INSERT INTO trips VALUES
+(1,1,'2026-12-01 10:00:00','2026-12-01 11:30:00'),
+(2,1,'2026-12-01 23:30:00','2026-12-02 00:45:00'),
+(3,1,'2026-12-02 08:00:00','2026-12-02 08:20:00'),
+(4,2,'2026-12-03 22:50:00','2026-12-04 00:00:00'),
+(5,2,'2026-12-04 05:00:00','2026-12-04 05:30:00'),
+(6,3,'2026-12-05 23:59:00','2026-12-06 00:01:00');
+-- expected: (1,12-01,120) (1,12-02,65) (2,12-03,70) (2,12-04,30) (3,12-05,1) (3,12-06,1)
+-- edge test: (7,4,'2026-12-07 23:00:00','2026-12-08 00:00:00') -> only (4,12-07,60), no 0-minute row
+-- follow-up test: (9,6,'2026-12-01 22:00:00','2026-12-04 02:00:00') -> 120, 1440, 1440, 120
+```
+</details>
+
+**What the interviewer is testing:** that you don't just `GROUP BY date(start_ts)` (which puts all of a 23:30-00:45 trip on the first day), and that you handle the edges: exact-midnight ends, UNION vs UNION ALL.
+
+<details><summary>Model answer (15 seconds)</summary>
+
+"Split each trip into one piece per day it touches. Piece 1: start to the earlier of end and next midnight, on the start date. Piece 2, only when the end date is later: midnight to end, on the end date. UNION ALL the pieces, not UNION, so two equal pieces don't merge. Then sum minutes per driver and day, and drop 0-minute rows."
+</details>
+
+<details><summary>Detailed explanation</summary>
+
+```sql
+-- SQLite
+WITH pieces AS (
+  SELECT driver_id, date(start_ts) AS day, start_ts AS piece_start,
+         MIN(end_ts, datetime(date(start_ts), '+1 day')) AS piece_end
+  FROM trips
+  UNION ALL
+  SELECT driver_id, date(end_ts), datetime(date(end_ts)), end_ts
+  FROM trips
+  WHERE date(end_ts) > date(start_ts)
+)
+SELECT driver_id, day,
+       SUM(ROUND((julianday(piece_end) - julianday(piece_start)) * 1440)) AS driving_minutes
+FROM pieces
+GROUP BY driver_id, day
+HAVING driving_minutes > 0
+ORDER BY driver_id, day;
+```
+
+| trip | start | end | piece on start day | piece on end day |
+|---|---|---|---|---|
+| 2 | 12-01 23:30 | 12-02 00:45 | 30 (to 00:00) | 45 (from 00:00) |
+| 6 | 12-05 23:59 | 12-06 00:01 | 1 | 1 |
+| 7 | 12-07 23:00 | 12-08 00:00 | 60 | **0 -> dropped by HAVING** |
+
+**Use the next midnight, not 23:59:** ending at 23:59 loses a minute (23:30 -> 23:59 is 29, not 30).
+
+**Type trap (SQLite stores dates as text):** `datetime(date(start_ts), '+1 day')` is `'2026-12-02 00:00:00'` and `date(end_ts)` is `'2026-12-02'`; comparing them with `=` is a string compare and is never true. Compare like with like (date to date).
+
+**Follow-up: trips longer than 24 hours** (e.g. a truck trip 12-01 22:00 -> 12-04 02:00). The two-piece split breaks: it only makes pieces for the start day and the end day, so 12-02 and 12-03 (1,440 minutes each) go missing.
+
+Fix: make **one row per day the trip touches**, then keep only the part of the trip inside that day:
+
+`minutes = MIN(end_ts, next midnight) - MAX(start_ts, this midnight)`
+
+| day | MAX(start, day start) | MIN(end, day end) | minutes |
+|---|---|---|---|
+| 12-01 | 22:00 (trip start) | 12-02 00:00 | 120 |
+| 12-02 | 12-02 00:00 | 12-03 00:00 | 1440 |
+| 12-03 | 12-03 00:00 | 12-04 00:00 | 1440 |
+| 12-04 | 12-04 00:00 | 02:00 (trip end) | 120 |
+
+The days come from a **recursive CTE**: start with each trip's first day (the anchor), then keep adding the next day until the trip's end date (the step).
+
+```sql
+-- SQLite (tested: same-day, two-day, exact-midnight and 3-day trips)
+WITH RECURSIVE trip_days AS (
+  -- anchor: the first day of every trip
+  SELECT trip_id, driver_id, start_ts, end_ts, date(start_ts) AS day
+  FROM trips
+  UNION ALL
+  -- step: add the next day until we reach the trip's end date
+  SELECT trip_id, driver_id, start_ts, end_ts, date(day, '+1 day')
+  FROM trip_days
+  WHERE day < date(end_ts)
+),
+overlap AS (
+  SELECT driver_id, day,
+         ROUND((julianday(MIN(end_ts,   datetime(day, '+1 day')))
+              - julianday(MAX(start_ts, datetime(day)))) * 1440) AS minutes
+  FROM trip_days
+)
+SELECT driver_id, day, SUM(minutes) AS driving_minutes
+FROM overlap
+GROUP BY driver_id, day
+HAVING SUM(minutes) > 0
+ORDER BY driver_id, day;
+```
+
+How the recursion runs for the truck trip: anchor gives 12-01; step 1 adds 12-02 (12-01 < 12-04); step 2 adds 12-03; step 3 adds 12-04; step 4 stops because 12-04 < 12-04 is false. The `WHERE` in the step is the stop condition: without it the query never ends.
+
+Notes:
+- In SQLite, `MIN(a, b)` with two arguments is a scalar "smaller of the two", not an aggregate. In Postgres/Snowflake use `LEAST` / `GREATEST`.
+- Postgres can generate the days without recursion: `JOIN LATERAL generate_series(date_trunc('day', start_ts), end_ts, interval '1 day') AS d(day) ON true`. At scale, joining to a real calendar table on `day BETWEEN date(start_ts) AND date(end_ts)` is the usual choice.
+- The overlap formula covers every case (same-day, two-day, multi-day), so the CASE and the two-piece UNION are no longer needed.
+</details>
+
+**Common mistakes:** grouping by start date only; UNION instead of UNION ALL (equal pieces merge and the sum is too low); 23:59 instead of next midnight; a 0-minute row for trips ending exactly at 00:00; comparing a datetime string with a date string.
