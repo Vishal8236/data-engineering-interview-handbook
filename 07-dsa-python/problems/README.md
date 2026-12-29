@@ -21,6 +21,7 @@ How to revise: read only the problem and constraints, say your approach **aloud*
 | # | Problem | Pattern | Time / Space | Key idea |
 |---|---|---|---|---|
 | 1 | [Two Sum](lc0001-two-sum.md) | Hashmap of seen values | O(n) / O(n) | Look up `target − x` **before** storing `x` |
+| 3 | [Longest Substring Without Repeating Characters](lc0003-longest-substring-without-repeating-characters.md) | Sliding window + last-index map | O(n) / O(min(n, m)) | Jump `start` past the old copy, only if it's inside the window |
 | 11 | [Container With Most Water](lc0011-container-with-most-water.md) | Two pointers from both ends | O(n) / O(1) | Move the **shorter** line: every pair it could still form is narrower and capped by it |
 | 15 | [3Sum](lc0015-3sum.md) | Sort + two pointers | O(n²) / O(1) extra | Fix one number, Two Sum II on the rest; skip equal neighbours |
 | 49 | [Group Anagrams](lc0049-group-anagrams.md) | Hashmap with a canonical key | O(n·k) / O(n·k) | Same letters → same key (sorted word or 26 counts) |
@@ -34,5 +35,6 @@ How to revise: read only the problem and constraints, say your approach **aloud*
 - **Hashing:** 1, 49, 128, 347
 - **Two pointers:** 11, 15, 88 (and 283's write pointer)
 - **Prefix / suffix:** 238
+- **Sliding window:** 3
 
 New problems are added after each practice session.
