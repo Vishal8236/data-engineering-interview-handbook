@@ -29,6 +29,11 @@ Every page is written so that **someone seeing the topic for the first time** ca
 | [repartition() vs coalesce()](02-spark/repartition-vs-coalesce.md) | Shuffle vs no shuffle, and the hidden trap: coalesce can make the whole stage before it run on only a few cores |
 | [Spill](02-spark/spill.md) | What a task does when its memory fills (sorted runs + streaming merge), memory per task, why Spill (Memory) ≠ Spill (Disk), what can't spill, reading spill in the UI, and fixes with numbers |
 
+### 3. Data modelling ([folder](03-data-modelling/README.md))
+| Page | What you'll learn |
+|---|---|
+| [Measures: additive, semi-additive and non-additive](03-data-modelling/measures-additive-semi-non-additive.md) | Which numbers you can safely add up, why stock can't be summed over days, why averaging daily percentages gives the wrong monthly rate, and how to design facts so the safe way is the easy way |
+
 ### 7. DSA in Python ([folder](07-dsa-python/README.md))
 | Page | What you'll learn |
 |---|---|
@@ -54,7 +59,7 @@ Scenario questions with a model spoken answer, a detailed explanation, common mi
 ### Coming next
 | Folder | Topics |
 |---|---|
-| `03-data-modelling/` | Star vs snowflake schema, SCD Type 1 and 2, fact and dimension design |
+| `03-data-modelling/` (more pages) | Fact table types, role-playing and degenerate dimensions, SCD Type 1 and 2, bridge tables, star vs snowflake |
 | `04-streaming/` | Kafka basics, event time vs processing time, watermarks, exactly-once, CDC |
 | `05-lakehouse/` | Delta Lake and Iceberg: MERGE, time travel, compaction, VACUUM |
 | `06-system-design/` | A repeatable framework, plus worked designs |
