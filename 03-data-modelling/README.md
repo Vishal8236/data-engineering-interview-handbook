@@ -1,5 +1,21 @@
 # Data modelling
 
+## Learning roadmap
+
+Work through the topics in this order. Each one builds on the ones before it. Pages are added as each topic is covered.
+
+| # | Topic | Example used | Page |
+|---|---|---|---|
+| 1 | Design in 4 steps: business process → grain → dimensions → facts | Any case question | Coming |
+| 2 | Three kinds of fact table: transaction, periodic snapshot, accumulating snapshot | Orders / daily inventory / package journey | Coming (periodic snapshot is covered in the measures page) |
+| 3 | Additive, semi-additive and non-additive measures (which numbers you can safely SUM) | Stock on hand, prices, percentages | ✅ [Measures](measures-additive-semi-non-additive.md) |
+| 4 | Dimension tricks: surrogate keys, role-playing date, degenerate dimension, unknown member | order_date vs ship_date, order_id | Coming |
+| 5 | SCD Type 1, 2 and 3, plus point-in-time joins | A seller changes category | Coming |
+| 6 | Many-to-many: bridge tables and factless fact tables | One order with many promotions | Coming |
+| 7 | Late-arriving facts and dimensions | A shipment event before its product exists | Coming |
+| 8 | Star vs snowflake vs one big table on Redshift / Snowflake | Distribution and sort keys on the model | Coming |
+| 9 | Full mock: build a model, then write SQL on your own model | Returns, video streaming, warehouse inventory | Coming |
+
 ## Pages
 | Page | One-line idea |
 |---|---|
