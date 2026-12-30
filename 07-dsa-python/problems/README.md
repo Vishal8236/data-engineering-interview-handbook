@@ -26,6 +26,7 @@ How to revise: read only the problem and constraints, say your approach **aloud*
 | 15 | [3Sum](lc0015-3sum.md) | Sort + two pointers | O(n²) / O(1) extra | Fix one number, Two Sum II on the rest; skip equal neighbours |
 | 49 | [Group Anagrams](lc0049-group-anagrams.md) | Hashmap with a canonical key | O(n·k) / O(n·k) | Same letters → same key (sorted word or 26 counts) |
 | 88 | [Merge Sorted Array](lc0088-merge-sorted-array.md) | Two pointers + write pointer, backwards | O(m+n) / O(1) | Fill from the empty back: nothing gets overwritten |
+| 121 | [Best Time to Buy and Sell Stock](lc0121-best-time-to-buy-and-sell-stock.md) | One pass, running minimum | O(n) / O(1) | Fix the sell day; the best buy is the cheapest earlier day |
 | 128 | [Longest Consecutive Sequence](lc0128-longest-consecutive-sequence.md) | Hash set + start-of-run check | O(n) / O(n) | Only count from run starts; each number visited at most twice |
 | 238 | [Product of Array Except Self](lc0238-product-of-array-except-self.md) | Prefix and suffix products | O(n) / O(1) extra | Left product × right product, two passes |
 | 283 | [Move Zeroes](../move-zeroes-write-pointer.md) | Write pointer | O(n) / O(1) | `w` marks the next slot for a kept item |
@@ -35,6 +36,6 @@ How to revise: read only the problem and constraints, say your approach **aloud*
 - **Hashing:** 1, 49, 128, 347
 - **Two pointers:** 11, 15, 88 (and 283's write pointer)
 - **Prefix / suffix:** 238
-- **Sliding window:** 3
+- **Sliding window / running min:** 3, 121
 
 New problems are added after each practice session.
